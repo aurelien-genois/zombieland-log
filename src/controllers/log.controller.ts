@@ -47,3 +47,83 @@ export async function health(_req: Request, res: Response) {
   }
 }
 
+export async function createLog(req: Request, res: Response) {
+  try{
+    const {
+      level,
+      message,
+      timestamp,
+      service,
+      method,
+      url,
+      status_code,
+      ip,
+      user_agent,
+      stack,
+      ...rest
+    } = insertLogSchema.parse(req.body);
+    // Je m'assure que les données récupérées en plus soit simplement du JSON
+    const metadata = JSON.parse(JSON.stringify(rest));
+    console.log('Received log data:', req.body);
+
+    const logCreated = await prisma.log.create({
+      data: {
+        level,
+        message,
+        timestamp,
+        service,
+        method,
+        url,
+        status_code,
+        ip,
+        user_agent,
+        stack,
+        metadata
+      }
+    })
+    res.status(201).json(logCreated);
+  } catch(err) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: "Invalid payload", details: err });
+    }
+    return res.status(500).json({ error: "Internal Server Error" });
+  }  
+}
+
+export async function getLogs(req: Request, res: Response) {
+  const { 
+    level, 
+    service, 
+    method, 
+    status_code, 
+    after, 
+    before, 
+    q, 
+    limit
+  } = queryParamsSearchLogsSchema.parse(req.query);
+
+  const logs = await prisma.log.findMany({
+    where: {
+      level,
+      service,
+      method,
+      status_code,
+      timestamp: {
+        gte: after,
+        lte: before
+      },
+      // Si q est défini, on cherche dans message et url
+      // Sinon, on ne fait pas de `OR`
+      OR: q ? [
+        { message: { contains: q, mode: 'insensitive' } },
+        { url: { contains: q, mode: 'insensitive' } },
+      ] : undefined
+    },
+    orderBy: {
+      timestamp: 'desc',
+    },
+    take: limit
+  });
+
+  res.json(logs);
+}
