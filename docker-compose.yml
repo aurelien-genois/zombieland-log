@@ -1,24 +1,54 @@
 services:
+  zombieland-logs-db:
+    image: postgres:latest
+    container_name: zombieland-logs-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: zombieland_log_service
+    volumes:
+      - zombieland_logs_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d zombieland_log_service"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    ports:
+      - "5433:5432"
+
   zombieland-log-service:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: zombieland-log-service
     environment:
       NODE_ENV: development
-      PORT: ${PORT}
+      PORT: 4005
       LOG_INGEST_TOKEN: ${LOG_INGEST_TOKEN}
-      # Reseau partagé
-      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@zombieland-db:5432/zombieland_log_service?schema=public"
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@zombieland-logs-db:5432/zombieland_log_service?schema=public"
     ports:
-      - "${PORT}:4005"
+      - "4005:4005"
     volumes:
       - ./src:/app/src
       - ./prisma:/app/prisma
+    depends_on:
+      zombieland-logs-db:
+        condition: service_healthy
     restart: unless-stopped
+
+  zombieland-logs-adminer:
+    image: adminer:latest
+    container_name: zombieland-logs-adminer
+    restart: always
+    ports:
+      - "${LOGS_ADMINER_PORT}:8080"
+    depends_on:
+      zombieland-logs-db:
+        condition: service_healthy
+
+volumes:
+  zombieland_logs_data:
 
 networks:
   default:
     external: true
     name: zombieland-net
-
