@@ -48,46 +48,31 @@ export async function health(_req: Request, res: Response) {
 }
 
 export async function createLog(req: Request, res: Response) {
-  try{
-    const {
-      level,
-      message,
-      timestamp,
-      service,
-      method,
-      url,
-      status_code,
-      ip,
-      user_agent,
-      stack,
-      ...rest
-    } = insertLogSchema.parse(req.body);
-    // Je m'assure que les données récupérées en plus soit simplement du JSON
-    const metadata = JSON.parse(JSON.stringify(rest));
-    console.log('Received log data:', req.body);
+  // Winston http transport sent { level, message, meta: {...} } 
+  const body = req.body as any;
+  const merged = body?.meta && typeof body.meta === "object"
+    ? { ...body.meta, level: body.level, message: body.message, service: body.service }
+    : body;
 
-    const logCreated = await prisma.log.create({
-      data: {
-        level,
-        message,
-        timestamp,
-        service,
-        method,
-        url,
-        status_code,
-        ip,
-        user_agent,
-        stack,
-        metadata
-      }
-    })
-    res.status(201).json(logCreated);
-  } catch(err) {
-    if (err instanceof z.ZodError) {
-      return res.status(400).json({ error: "Invalid payload", details: err });
-    }
-    return res.status(500).json({ error: "Internal Server Error" });
-  }  
+  const {
+    level,
+    message,
+    timestamp,
+    service,
+    method,
+    url,
+    status_code,
+    ip,
+    user_agent,
+    stack,
+    ...rest
+  } = insertLogSchema.parse(merged);
+
+  const metadata = JSON.parse(JSON.stringify(rest));
+  const logCreated = await prisma.log.create({
+    data: { level, message, timestamp, service, method, url, status_code, ip, user_agent, stack, metadata }
+  });
+  res.status(201).json(logCreated);
 }
 
 export async function getLogs(req: Request, res: Response) {
